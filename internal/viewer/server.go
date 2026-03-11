@@ -204,6 +204,12 @@ func serveStatic(w http.ResponseWriter, name string) {
 		w.Header().Set("Content-Type", "text/css")
 	case strings.HasSuffix(name, ".js"):
 		w.Header().Set("Content-Type", "application/javascript")
+	case strings.HasSuffix(name, ".woff2"):
+		w.Header().Set("Content-Type", "font/woff2")
+	case strings.HasSuffix(name, ".woff"):
+		w.Header().Set("Content-Type", "font/woff")
+	case strings.HasSuffix(name, ".ttf"):
+		w.Header().Set("Content-Type", "font/ttf")
 	default:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	}
