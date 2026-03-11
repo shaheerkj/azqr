@@ -1,6 +1,8 @@
-const routes = ['dashboard', 'recommendations', 'impacted', 'resourceType', 'inventory', 'advisor', 'azurePolicy', 'arcSQL', 'defender', 'defenderRecommendations', 'costs', 'outOfScope'];
+const routes = ['dashboard', 'connect', 'scan', 'recommendations', 'impacted', 'resourceType', 'inventory', 'advisor', 'azurePolicy', 'arcSQL', 'defender', 'defenderRecommendations', 'costs', 'outOfScope'];
 const routeLabels = {
     'dashboard': 'Overview',
+    'connect': 'Connect',
+    'scan': 'Scan',
     'recommendations': 'Recommendations',
     'impacted': 'Impacted Resources',
     'resourceType': 'Resource Types',
@@ -70,9 +72,21 @@ async function fetchJSON(u) { const r = await fetch(u); if (!r.ok) throw new Err
 function navigate() {
     const h = location.hash.replace('#', '');
     console.log('navigate called with hash:', h);
+    // Hide all views first
+    document.querySelectorAll('.view').forEach(el => el.style.display = 'none');
     if (!h || h === 'dashboard') {
         updateBrand('dashboard');
         showDashboard();
+        return;
+    }
+    if (h === 'connect') {
+        updateBrand('connect');
+        showConnect();
+        return;
+    }
+    if (h === 'scan') {
+        updateBrand('scan');
+        showScan();
         return;
     }
     if (routes.includes(h)) {
@@ -106,6 +120,9 @@ async function initNav() {
     const nav = document.getElementById('nav');
     let html = '';
 
+    // Detect live mode via credentials endpoint
+    await detectLiveMode();
+
     // Fetch available datasets first
     let availableDatasets = [];
     try {
@@ -126,6 +143,19 @@ async function initNav() {
 					<i class="bi bi-house-door me-1"></i>${section.label}
 				</a>
 			</li>`;
+            // Add Connect + Scan items right after Overview when in live mode
+            if (section.route === 'dashboard' && isLiveMode) {
+                html += `<li class="nav-item">
+                    <a class="nav-link" href="#connect" onclick="closeMenu()">
+                        <i class="bi bi-shield-lock me-1"></i>Connect
+                    </a>
+                </li>`;
+                html += `<li class="nav-item">
+                    <a class="nav-link" href="#scan" onclick="closeMenu()">
+                        <i class="bi bi-search me-1"></i>Scan
+                    </a>
+                </li>`;
+            }
         } else if (section.children && section.children.length > 0) {
             // Filter children to only those with data
             const availableChildren = section.children.filter(child => hasData(child.route));
@@ -979,7 +1009,207 @@ document.addEventListener('click', function (event) {
     });
 });
 
-initNav().then(navigate);
+// --- Live-scan mode detection and UI ---
+let isLiveMode = false;
+let isAuthenticated = false;
+
+async function detectLiveMode() {
+    try {
+        const resp = await fetch('/api/credentials/status');
+        if (resp.ok) {
+            isLiveMode = true;
+            const data = await resp.json();
+            isAuthenticated = data.authenticated;
+        }
+    } catch {
+        isLiveMode = false;
+    }
+}
+
+function showConnect() {
+    document.getElementById('connect-view').style.display = 'block';
+    const alert = document.getElementById('connect-alert');
+    // If already authenticated, show status
+    if (isAuthenticated) {
+        alert.style.display = 'block';
+        alert.innerHTML = `<div class="alert alert-success mb-3"><i class="bi bi-check-circle me-2"></i>Connected! <a href="#scan" class="alert-link">Go to Scan</a></div>`;
+    } else {
+        alert.style.display = 'none';
+    }
+}
+
+function toggleSecretVisibility() {
+    const input = document.getElementById('cred-secret');
+    const icon = document.getElementById('secret-eye-icon');
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'bi bi-eye-slash';
+    } else {
+        input.type = 'password';
+        icon.className = 'bi bi-eye';
+    }
+}
+
+async function submitCredentials() {
+    const tenantId = document.getElementById('cred-tenant').value.trim();
+    const clientId = document.getElementById('cred-client').value.trim();
+    const clientSecret = document.getElementById('cred-secret').value.trim();
+    const alert = document.getElementById('connect-alert');
+    const btn = document.getElementById('connect-btn');
+
+    if (!tenantId || !clientId || !clientSecret) {
+        alert.style.display = 'block';
+        alert.innerHTML = '<div class="alert alert-warning mb-0"><i class="bi bi-exclamation-triangle me-2"></i>All fields are required.</div>';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Connecting...';
+    alert.style.display = 'none';
+
+    try {
+        const resp = await fetch('/api/credentials', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tenantId, clientId, clientSecret })
+        });
+        if (!resp.ok) {
+            const msg = await resp.text();
+            throw new Error(msg);
+        }
+        isAuthenticated = true;
+        // Clear secret from DOM
+        document.getElementById('cred-secret').value = '';
+        alert.style.display = 'block';
+        alert.innerHTML = '<div class="alert alert-success mb-3"><i class="bi bi-check-circle me-2"></i>Connected successfully! Redirecting to scan...</div>';
+        // Refresh nav and go to scan
+        await initNav();
+        setTimeout(() => { location.hash = '#scan'; }, 500);
+    } catch (err) {
+        alert.style.display = 'block';
+        alert.innerHTML = `<div class="alert alert-danger mb-0"><i class="bi bi-x-circle me-2"></i>${escapeHTML(err.message)}</div>`;
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i>Connect';
+    }
+}
+
+async function showScan() {
+    document.getElementById('scan-view').style.display = 'block';
+    // If not authenticated, redirect to connect
+    if (!isAuthenticated) {
+        location.hash = '#connect';
+        return;
+    }
+    // Load subscriptions
+    const list = document.getElementById('subscription-list');
+    try {
+        const subs = await fetchJSON('/api/subscriptions');
+        if (!subs || subs.length === 0) {
+            list.innerHTML = '<div class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>No subscriptions found. Ensure the service principal has Reader access.</div>';
+            return;
+        }
+        list.innerHTML = subs.map(s =>
+            `<div class="form-check">
+                <input class="form-check-input sub-check" type="checkbox" value="${escapeHTML(s.id)}" id="sub-${escapeHTML(s.id)}">
+                <label class="form-check-label" for="sub-${escapeHTML(s.id)}">${escapeHTML(s.name)} <small class="text-muted">(${escapeHTML(s.id)})</small></label>
+            </div>`
+        ).join('');
+    } catch (err) {
+        list.innerHTML = `<div class="text-danger"><i class="bi bi-x-circle me-1"></i>Failed to load subscriptions: ${escapeHTML(err.message || '')}</div>`;
+    }
+}
+
+async function startScan() {
+    const checked = document.querySelectorAll('.sub-check:checked');
+    if (checked.length === 0) {
+        alert('Please select at least one subscription.');
+        return;
+    }
+    const subscriptions = Array.from(checked).map(c => c.value);
+    const rgInput = document.getElementById('resource-groups-input').value.trim();
+    const resourceGroups = rgInput ? rgInput.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const stageChecks = document.querySelectorAll('#stage-checkboxes input:checked');
+    const stages = Array.from(stageChecks).map(c => c.value);
+    const mask = document.getElementById('mask-check').checked;
+
+    const body = { subscriptions, resourceGroups, stages, mask };
+    const btn = document.getElementById('scan-run-btn');
+    const progress = document.getElementById('scan-progress');
+    const result = document.getElementById('scan-result');
+
+    btn.disabled = true;
+    progress.style.display = 'block';
+    result.style.display = 'none';
+    document.getElementById('scan-progress-msg').textContent = 'Starting scan...';
+
+    try {
+        const resp = await fetch('/api/scan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        if (!resp.ok) {
+            const msg = await resp.text();
+            throw new Error(msg);
+        }
+        pollScanStatus();
+    } catch (err) {
+        btn.disabled = false;
+        progress.style.display = 'none';
+        result.style.display = 'block';
+        result.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle me-2"></i>${escapeHTML(err.message)}</div>`;
+    }
+}
+
+function pollScanStatus() {
+    const interval = setInterval(async () => {
+        try {
+            const status = await fetchJSON('/api/scan/status');
+            document.getElementById('scan-progress-msg').textContent = status.message || status.state;
+            if (status.state === 'completed') {
+                clearInterval(interval);
+                document.getElementById('scan-progress').style.display = 'none';
+                document.getElementById('scan-run-btn').disabled = false;
+                document.getElementById('scan-result').style.display = 'block';
+                document.getElementById('scan-result').innerHTML =
+                    `<div class="alert alert-success"><i class="bi bi-check-circle me-2"></i>Scan completed! <a href="#dashboard" class="alert-link">View Dashboard</a></div>`;
+                // Refresh nav so new datasets appear
+                await initNav();
+            } else if (status.state === 'failed') {
+                clearInterval(interval);
+                document.getElementById('scan-progress').style.display = 'none';
+                document.getElementById('scan-run-btn').disabled = false;
+                document.getElementById('scan-result').style.display = 'block';
+                document.getElementById('scan-result').innerHTML =
+                    `<div class="alert alert-danger"><i class="bi bi-x-circle me-2"></i>Scan failed: ${escapeHTML(status.message)}</div>`;
+            }
+        } catch {
+            // ignore transient errors during polling
+        }
+    }, 2000);
+}
+
+initNav().then(() => {
+    if (isLiveMode && !isAuthenticated && (!location.hash || location.hash === '#' || location.hash === '#dashboard' || location.hash === '#scan')) {
+        // Not authenticated yet – send to connect page
+        location.hash = '#connect';
+        navigate();
+    } else if (isLiveMode && isAuthenticated && (!location.hash || location.hash === '#' || location.hash === '#dashboard')) {
+        // Authenticated but no hash – check if data exists
+        fetchJSON('/api/datasets').then(ds => {
+            if (!ds || ds.length === 0) {
+                location.hash = '#scan';
+            }
+            navigate();
+        }).catch(() => {
+            location.hash = '#scan';
+            navigate();
+        });
+    } else {
+        navigate();
+    }
+});
 function makeReadable(str) {
     const mappings = {
         'subscriptionId': 'Subscription ID',

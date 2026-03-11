@@ -312,7 +312,8 @@ func TestPortAvailable(t *testing.T) {
 func TestPortAvailableWithUsedPort(t *testing.T) {
 	// Start a listener on a port
 	// Using ":0" lets the OS pick an available port - this is safe for tests
-	listener, err := net.Listen("tcp", "127.0.0.1:0") //nolint:gosec // Using localhost for test safety
+	// Must bind on 0.0.0.0 (not 127.0.0.1) so it conflicts with portAvailable which uses ":port"
+	listener, err := net.Listen("tcp", ":0") //nolint:gosec // Using all interfaces to match portAvailable
 	if err != nil {
 		t.Fatalf("Failed to start test listener: %v", err)
 	}

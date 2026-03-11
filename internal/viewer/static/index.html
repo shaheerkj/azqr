@@ -61,6 +61,125 @@
 
     <!-- Main Content -->
     <div class="container-fluid py-4">
+        <!-- Connect / Credentials Page (live mode only) -->
+        <section id="connect-view" class="view" style="display:none;">
+            <div class="row justify-content-center mt-4">
+                <div class="col-lg-5 col-md-7">
+                    <div class="text-center mb-4">
+                        <svg viewBox="0 0 871.9 871.9" xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+                            <defs>
+                                <linearGradient id="lg2" x1="0" y1="871.9" x2="871.9" y2="0" gradientUnits="userSpaceOnUse">
+                                    <stop offset="0" stop-color="#ec009f" /><stop offset=".23" stop-color="#b01cb4" />
+                                    <stop offset=".61" stop-color="#524ad6" /><stop offset=".87" stop-color="#1767ec" />
+                                    <stop offset="1" stop-color="#0073f5" />
+                                </linearGradient>
+                            </defs>
+                            <rect fill="url(#lg2)" width="871.9" height="871.9" />
+                            <path fill="#fff" d="M635.62,593.75h-44.64v-115.64c0-85.34-69.42-154.76-154.76-154.76v-44.64c109.95,0,199.4,89.45,199.4,199.4v115.64ZM547.08,478.12c0-61.13-49.73-110.86-110.86-110.86v44.64c36.51,0,66.22,29.71,66.22,66.22v115.64h44.64v-115.64ZM283.07,411.9h-45c11.13,99.47,95.75,177.08,198.15,177.08v-44.65c-77.75,0-142.3-57.62-153.15-132.43M373.88,411.9h-46.26c10.36,50.47,55.12,88.53,108.6,88.53v-44.64c-28.68,0-53.16-18.33-62.34-43.9" />
+                        </svg>
+                        <h3 class="mt-3 fw-bold">Azure Quick Review</h3>
+                        <p class="text-muted">Connect with your Azure Service Principal to get started.</p>
+                    </div>
+                    <div class="card shadow border-0">
+                        <div class="card-body p-4">
+                            <h5 class="card-title mb-3"><i class="bi bi-shield-lock me-2"></i>Azure Credentials</h5>
+                            <div id="connect-alert" style="display:none;"></div>
+                            <div class="mb-3">
+                                <label for="cred-tenant" class="form-label">Tenant ID</label>
+                                <input type="text" class="form-control" id="cred-tenant" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
+                            </div>
+                            <div class="mb-3">
+                                <label for="cred-client" class="form-label">Client ID</label>
+                                <input type="text" class="form-control" id="cred-client" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off">
+                            </div>
+                            <div class="mb-3">
+                                <label for="cred-secret" class="form-label">Client Secret</label>
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="cred-secret" placeholder="Enter client secret" autocomplete="off">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="toggleSecretVisibility()">
+                                        <i class="bi bi-eye" id="secret-eye-icon"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <button id="connect-btn" class="btn btn-primary w-100 btn-lg" onclick="submitCredentials()">
+                                <i class="bi bi-box-arrow-in-right me-1"></i>Connect
+                            </button>
+                            <div class="mt-3">
+                                <small class="text-muted">
+                                    <i class="bi bi-info-circle me-1"></i>
+                                    Create an App Registration in Microsoft Entra ID and grant it <strong>Reader</strong> access to your subscriptions.
+                                    Credentials are held in memory only and never stored to disk.
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Scan Page (live mode only) -->
+        <section id="scan-view" class="view" style="display:none;">
+            <div class="row justify-content-center">
+                <div class="col-lg-8">
+                    <div class="card shadow-sm mb-4">
+                        <div class="card-header bg-primary text-white">
+                            <h5 class="mb-0"><i class="bi bi-search me-2"></i>Configure Scan</h5>
+                        </div>
+                        <div class="card-body">
+                            <!-- Subscriptions -->
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Azure Subscriptions</label>
+                                <div id="subscription-list" class="border rounded p-3" style="max-height:220px;overflow-y:auto;">
+                                    <div class="text-muted"><i class="bi bi-arrow-clockwise spin me-1"></i>Loading subscriptions...</div>
+                                </div>
+                                <div class="form-text">Select one or more subscriptions to scan.</div>
+                            </div>
+                            <!-- Resource Groups (optional) -->
+                            <div class="mb-3">
+                                <label for="resource-groups-input" class="form-label fw-bold">Resource Groups <span class="text-muted fw-normal">(optional)</span></label>
+                                <input type="text" id="resource-groups-input" class="form-control" placeholder="rg-web, rg-data (comma-separated)">
+                                <div class="form-text">Leave empty to scan all resource groups in each subscription.</div>
+                            </div>
+                            <!-- Stages -->
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Scan Stages</label>
+                                <div id="stage-checkboxes" class="d-flex flex-wrap gap-3">
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" value="diagnostics" id="stg-diagnostics" checked><label class="form-check-label" for="stg-diagnostics">Diagnostics</label></div>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" value="advisor" id="stg-advisor" checked><label class="form-check-label" for="stg-advisor">Advisor</label></div>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" value="defender" id="stg-defender" checked><label class="form-check-label" for="stg-defender">Defender</label></div>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" value="cost" id="stg-cost"><label class="form-check-label" for="stg-cost">Cost</label></div>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" value="policy" id="stg-policy"><label class="form-check-label" for="stg-policy">Policy</label></div>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" value="defender-recommendations" id="stg-defrec"><label class="form-check-label" for="stg-defrec">Defender Recommendations</label></div>
+                                    <div class="form-check"><input class="form-check-input" type="checkbox" value="arc" id="stg-arc"><label class="form-check-label" for="stg-arc">Arc SQL</label></div>
+                                </div>
+                            </div>
+                            <!-- Mask -->
+                            <div class="mb-3 form-check">
+                                <input type="checkbox" class="form-check-input" id="mask-check" checked>
+                                <label class="form-check-label" for="mask-check">Mask subscription IDs in results</label>
+                            </div>
+                            <!-- Run Button -->
+                            <button id="scan-run-btn" class="btn btn-primary btn-lg w-100" onclick="startScan()">
+                                <i class="bi bi-play-fill me-1"></i>Run Scan
+                            </button>
+                        </div>
+                    </div>
+                    <!-- Scan Progress -->
+                    <div id="scan-progress" class="card shadow-sm" style="display:none;">
+                        <div class="card-body text-center py-4">
+                            <div class="spinner-border text-primary mb-3" role="status"></div>
+                            <h5 id="scan-progress-msg">Starting scan...</h5>
+                            <div class="progress mt-3" style="height:6px;">
+                                <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width:100%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <!-- Scan Result -->
+                    <div id="scan-result" class="mt-3" style="display:none;"></div>
+                </div>
+            </div>
+        </section>
+
         <section id="dashboard" class="view">
             <!-- Removed large dashboard header to save vertical space; title now in navbar brand -->
             <div id="cards" class="row g-3"></div>
